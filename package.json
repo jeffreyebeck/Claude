@@ -1,0 +1,19 @@
+{
+  "name": "digitalocean-claude-connector",
+  "version": "1.0.0",
+  "description": "Remote MCP server that exposes a DigitalOcean account to Claude as a custom connector",
+  "type": "module",
+  "private": true,
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node src/server.js",
+    "test": "node --test test/*.test.js"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "express": "^5.3.0",
+    "zod": "^4.6.7"
+  }
+}

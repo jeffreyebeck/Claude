@@ -1,0 +1,26 @@
+# DigitalOcean App Platform spec. Set the two SECRET values in the App Platform
+# UI when creating the app (they are stored encrypted, never committed).
+name: digitalocean-claude-connector
+region: nyc
+services:
+  - name: connector
+    github:
+      repo: jeffreyebeck/Claude
+      branch: main
+      deploy_on_push: true
+    dockerfile_path: Dockerfile
+    http_port: 8080
+    instance_count: 1
+    instance_size_slug: apps-s-1vcpu-0.5gb
+    health_check:
+      http_path: /healthz
+    envs:
+      - key: DIGITALOCEAN_ACCESS_TOKEN
+        scope: RUN_TIME
+        type: SECRET
+      - key: CONNECTOR_SECRET
+        scope: RUN_TIME
+        type: SECRET
+      - key: DO_ALLOW_WRITES
+        scope: RUN_TIME
+        value: "false"
