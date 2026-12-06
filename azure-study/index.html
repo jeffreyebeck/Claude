@@ -1,0 +1,477 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Azure Cert Workbench</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* Layout idea: a service-desk workbench. Left rail for navigation, one work surface.
+   Every question is a ticket with a mono header strip (id, domain, answer format). */
+:root{
+  --bg:#edf0f5; --surface:#ffffff; --sunk:#f4f6fa; --ink:#0f1b2d; --muted:#566378; --line:#d3dae6;
+  --accent:#0b5fd6; --accent-ink:#ffffff; --accent-soft:#e3edfc;
+  --flag:#b3540a; --good:#157347; --good-soft:#e2f3ea; --bad:#b93426; --bad-soft:#fae6e3;
+  --display:"Bricolage Grotesque","IBM Plex Sans",system-ui,sans-serif;
+  --body:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --mono:"IBM Plex Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    color-scheme:dark;
+    --bg:#0a111e; --surface:#121b2c; --sunk:#0e1625; --ink:#e7edf8; --muted:#94a2b8; --line:#25324a;
+    --accent:#62a6ff; --accent-ink:#06101f; --accent-soft:#16294a;
+    --flag:#f0a455; --good:#56c794; --good-soft:#11301f; --bad:#ff8273; --bad-soft:#3a1814;
+  }
+}
+:root[data-theme="dark"]{
+  color-scheme:dark;
+  --bg:#0a111e; --surface:#121b2c; --sunk:#0e1625; --ink:#e7edf8; --muted:#94a2b8; --line:#25324a;
+  --accent:#62a6ff; --accent-ink:#06101f; --accent-soft:#16294a;
+  --flag:#f0a455; --good:#56c794; --good-soft:#11301f; --bad:#ff8273; --bad-soft:#3a1814;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font-family:var(--body);font-size:16px;line-height:1.55}
+button{font:inherit;color:inherit;cursor:pointer}
+a{color:var(--accent)}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+h1,h2,h3{font-family:var(--display);text-wrap:balance;margin:0;line-height:1.15}
+h1{font-size:clamp(1.7rem,4vw,2.4rem);font-weight:700;letter-spacing:-.01em}
+h2{font-size:1.25rem;font-weight:700}
+h3{font-size:1.02rem;font-weight:700}
+p{margin:0}
+.mono{font-family:var(--mono);font-size:.8rem;letter-spacing:.02em}
+.muted{color:var(--muted)}
+
+.app{display:grid;grid-template-columns:232px minmax(0,1fr);min-height:100vh}
+.rail{background:var(--surface);border-right:1px solid var(--line);padding:22px 16px;display:flex;flex-direction:column;gap:22px;position:sticky;top:0;height:100vh}
+.brand{font-family:var(--display);font-weight:700;font-size:1.1rem;line-height:1.1}
+.brand small{display:block;font-family:var(--mono);font-weight:400;font-size:.72rem;color:var(--muted);margin-top:6px}
+.seg{display:grid;grid-template-columns:1fr 1fr;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.seg button{border:0;background:transparent;padding:8px 6px;font-family:var(--mono);font-size:.82rem}
+.seg button[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink)}
+nav{display:flex;flex-direction:column;gap:2px}
+nav a{display:flex;justify-content:space-between;align-items:center;padding:9px 10px;border-radius:7px;color:var(--ink);text-decoration:none;font-weight:500}
+nav a:hover{background:var(--sunk)}
+nav a[aria-current="page"]{background:var(--accent-soft);color:var(--accent)}
+nav a .count{font-family:var(--mono);font-size:.72rem;color:var(--muted)}
+.sync{margin-top:auto;font-size:.78rem;color:var(--muted);display:flex;gap:8px;align-items:flex-start}
+.sync i{width:8px;height:8px;border-radius:50%;background:var(--flag);margin-top:6px;flex:none}
+.sync.ok i{background:var(--good)}
+
+main{padding:30px clamp(16px,4vw,44px) 60px;min-width:0}
+.wrap{max-width:860px;display:flex;flex-direction:column;gap:22px}
+.eyebrow{font-family:var(--mono);font-size:.78rem;color:var(--muted);text-transform:uppercase;letter-spacing:.08em}
+.lead{max-width:62ch;color:var(--muted)}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:20px}
+.row{display:flex;gap:12px;flex-wrap:wrap;align-items:center}
+.btn{border:1px solid var(--line);background:var(--surface);border-radius:8px;padding:9px 16px;font-weight:600}
+.btn:hover{border-color:var(--accent)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.chips{display:flex;gap:8px;flex-wrap:wrap}
+.chip{border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:5px 12px;font-size:.86rem}
+.chip[aria-pressed="true"]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+
+/* domain table */
+.domains{display:flex;flex-direction:column}
+.dom{display:grid;grid-template-columns:minmax(0,1.5fr) 74px minmax(0,1fr) 92px;gap:14px;align-items:center;padding:12px 0;border-top:1px solid var(--line)}
+.dom:first-child{border-top:0}
+.dom .w{font-family:var(--mono);font-size:.8rem;color:var(--muted)}
+.bar{height:8px;background:var(--sunk);border:1px solid var(--line);border-radius:99px;overflow:hidden;display:flex}
+.bar b{display:block;height:100%;background:var(--good)}
+.bar u{display:block;height:100%;background:var(--bad)}
+.dom .n{font-family:var(--mono);font-size:.8rem;text-align:right;font-variant-numeric:tabular-nums}
+.dom button{all:unset;cursor:pointer;font-weight:600}
+.dom button:hover{color:var(--accent)}
+.legend{display:flex;gap:16px;font-size:.8rem;color:var(--muted);flex-wrap:wrap}
+.legend span::before{content:"";display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;vertical-align:-1px;background:var(--sunk);border:1px solid var(--line)}
+.legend .g::before{background:var(--good);border-color:var(--good)}
+.legend .r::before{background:var(--bad);border-color:var(--bad)}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
+.stat{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:14px 16px}
+.stat b{display:block;font-family:var(--display);font-size:1.7rem;font-variant-numeric:tabular-nums;line-height:1.1}
+.stat span{font-size:.84rem;color:var(--muted)}
+.path{display:grid;grid-template-columns:1fr auto 1fr;gap:12px;align-items:stretch}
+.path .step{border:1px solid var(--line);border-radius:10px;padding:14px 16px;background:var(--surface)}
+.path .step.on{border-color:var(--accent);box-shadow:inset 3px 0 0 var(--accent)}
+.path .arrow{align-self:center;font-family:var(--mono);color:var(--muted)}
+ul.plain{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:6px}
+
+/* ticket */
+.ticket{background:var(--surface);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.ticket header{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:9px 18px;background:var(--sunk);border-bottom:1px solid var(--line);font-family:var(--mono);font-size:.78rem;color:var(--muted)}
+.ticket header strong{color:var(--ink);font-weight:500}
+.ticket .body{padding:20px 18px;display:flex;flex-direction:column;gap:14px}
+.ticket .scenario{max-width:66ch}
+.ticket .ask{font-weight:600;max-width:66ch}
+.opts{display:flex;flex-direction:column;gap:8px}
+.opt{display:grid;grid-template-columns:26px minmax(0,1fr);gap:10px;text-align:left;border:1px solid var(--line);background:var(--surface);border-radius:8px;padding:11px 12px;width:100%}
+.opt:hover:not(:disabled){border-color:var(--accent)}
+.opt .k{font-family:var(--mono);font-size:.8rem;width:24px;height:24px;border:1px solid var(--line);border-radius:6px;display:grid;place-items:center}
+.opt[aria-pressed="true"]{border-color:var(--accent);background:var(--accent-soft)}
+.opt[aria-pressed="true"] .k{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+.opt:disabled{cursor:default;color:inherit}
+.opt .why{grid-column:2;font-size:.9rem;color:var(--muted);margin-top:4px}
+.opt .tag{font-family:var(--mono);font-size:.72rem;margin-left:8px;white-space:nowrap}
+.opt.right{border-color:var(--good);background:var(--good-soft)}
+.opt.right .k{background:var(--good);border-color:var(--good);color:var(--surface)}
+.opt.right .tag{color:var(--good)}
+.opt.wrong{border-color:var(--bad);background:var(--bad-soft)}
+.opt.wrong .k{background:var(--bad);border-color:var(--bad);color:var(--surface)}
+.opt.wrong .tag{color:var(--bad)}
+.verdict{font-weight:600;padding:10px 14px;border-radius:8px}
+.verdict.ok{background:var(--good-soft);color:var(--good)}
+.verdict.no{background:var(--bad-soft);color:var(--bad)}
+.tip{border-left:3px solid var(--flag);padding:6px 0 6px 14px;max-width:66ch}
+.tip b{font-family:var(--mono);font-size:.74rem;text-transform:uppercase;letter-spacing:.08em;color:var(--flag);display:block}
+.foot{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:center}
+.timer{font-family:var(--mono);font-variant-numeric:tabular-nums}
+
+/* labs */
+details.lab{background:var(--surface);border:1px solid var(--line);border-radius:10px}
+details.lab summary{list-style:none;cursor:pointer;padding:14px 18px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center}
+details.lab summary::-webkit-details-marker{display:none}
+details.lab summary .meta{font-family:var(--mono);font-size:.76rem;color:var(--muted)}
+details.lab .in{padding:0 18px 18px;display:flex;flex-direction:column;gap:14px;border-top:1px solid var(--line);padding-top:14px}
+.step-row{display:grid;grid-template-columns:22px minmax(0,1fr);gap:10px}
+.step-row input{width:18px;height:18px;margin-top:3px;accent-color:var(--accent)}
+.code{position:relative;margin-top:8px;background:var(--sunk);border:1px solid var(--line);border-radius:8px}
+.code pre{margin:0;padding:12px 14px;padding-right:70px;overflow-x:auto;font-family:var(--mono);font-size:.8rem;line-height:1.5;white-space:pre}
+.code button{position:absolute;top:6px;right:6px;font-family:var(--mono);font-size:.72rem;border:1px solid var(--line);background:var(--surface);border-radius:6px;padding:3px 8px}
+.done-pill{font-family:var(--mono);font-size:.74rem;padding:2px 8px;border-radius:99px;border:1px solid var(--line);color:var(--muted)}
+.done-pill.full{color:var(--good);border-color:var(--good)}
+
+/* drill card */
+.flash{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:28px 22px;min-height:210px;display:flex;flex-direction:column;gap:14px;justify-content:center;text-align:left;width:100%}
+.flash .q{font-family:var(--display);font-size:1.45rem;font-weight:700;line-height:1.2}
+.flash .a{max-width:62ch}
+table{border-collapse:collapse;width:100%}
+th,td{text-align:left;padding:8px 10px;border-top:1px solid var(--line);font-size:.92rem}
+th{font-family:var(--mono);font-size:.74rem;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);border-top:0}
+td.num{font-variant-numeric:tabular-nums;font-family:var(--mono)}
+.tablewrap{overflow-x:auto}
+
+@media (max-width:820px){
+  .app{grid-template-columns:1fr}
+  .rail{position:static;height:auto;border-right:0;border-bottom:1px solid var(--line);gap:12px;padding:14px 16px}
+  nav{flex-direction:row;overflow-x:auto;gap:4px}
+  nav a{white-space:nowrap;gap:6px}
+  .sync{margin-top:0}
+  .dom{grid-template-columns:minmax(0,1fr) 84px;row-gap:6px}
+  .dom .bar{grid-column:1 / -1;order:3}
+  .dom .w{text-align:right}
+  .dom .n{grid-column:1 / -1;order:4;text-align:left}
+  .path{grid-template-columns:1fr}
+  .path .arrow{display:none}
+}
+@media (prefers-reduced-motion:no-preference){
+  .opt,.btn,.chip,nav a{transition:border-color .12s,background-color .12s}
+}
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="rail">
+    <div class="brand">Azure Cert Workbench<small id="brandSub">AZ-104 then AZ-305</small></div>
+    <div class="seg" role="group" aria-label="Exam track">
+      <button type="button" id="trk-az104" data-track="az104">AZ-104</button>
+      <button type="button" id="trk-az305" data-track="az305">AZ-305</button>
+    </div>
+    <nav aria-label="Sections">
+      <a href="#overview" data-view="overview">Overview</a>
+      <a href="#practice" data-view="practice">Practice <span class="count" id="navReview"></span></a>
+      <a href="#mock" data-view="mock">Mock exam</a>
+      <a href="#labs" data-view="labs">Labs <span class="count" id="navLabs"></span></a>
+      <a href="#drills" data-view="drills">Drills</a>
+    </nav>
+    <div class="sync" id="sync"><i></i><span id="syncText">Progress is saved in this browser.</span></div>
+  </aside>
+  <main><div class="wrap" id="view"></div></main>
+</div>
+
+<script src="data.js"></script>
+<script>
+(function(){
+"use strict";
+var S = window.STUDY, LETTERS = "ABCDEF";
+var VIEWS = ["overview","practice","mock","labs","drills"];
+var KEY = "azure-cert-workbench-v1";
+var st = { v:1, track:"az104", q:{}, labs:{}, cards:{}, mocks:[], updatedAt:0 };
+var ui = { domain:-1, missedOnly:false, cur:null, picked:[], shown:false, mock:null, card:0, flipped:false, cardFilter:"all" };
+
+function esc(s){ return String(s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];}); }
+function $(id){ return document.getElementById(id); }
+function T(){ return S.tracks[st.track]; }
+function shuffle(a){ a=a.slice(); for(var i=a.length-1;i>0;i--){var j=Math.floor(Math.random()*(i+1)),t=a[i];a[i]=a[j];a[j]=t;} return a; }
+function same(a,b){ if(a.length!==b.length) return false; a=a.slice().sort(); b=b.slice().sort(); return a.every(function(x,i){return x===b[i];}); }
+
+/* ---------- persistence: browser first, account when available ---------- */
+function loadLocal(){ try{ var r=JSON.parse(localStorage.getItem(KEY)); if(r&&r.v===1) st=Object.assign(st,r); }catch(e){} }
+function saveLocal(){ try{ localStorage.setItem(KEY,JSON.stringify(st)); }catch(e){} }
+var docRef=null, writing=false, dirty=false, pushTimer=null;
+function setSync(ok){ $("sync").className="sync"+(ok?" ok":""); $("syncText").textContent= ok ? "Progress is saved to your account and follows you across devices." : "Progress is saved in this browser only."; }
+function save(){ st.updatedAt=Date.now(); saveLocal(); if(docRef){ clearTimeout(pushTimer); pushTimer=setTimeout(push,1500); } }
+function push(){
+  if(!docRef) return;
+  if(writing){ dirty=true; return; }
+  writing=true;
+  docRef.set(JSON.parse(JSON.stringify(st))).then(function(){ setSync(true); },function(){ setSync(false); })
+    .then(function(){ writing=false; if(dirty){ dirty=false; push(); } });
+}
+function initRemote(){
+  if(!window.claude || !window.claude.use) return;
+  Promise.all([window.claude.use("db"),window.claude.use("user")]).then(function(r){
+    var db=r[0], user=r[1]; if(!db||!user) return;
+    return user.id().then(function(id){
+      if(!id) return;
+      var ref=db.doc("data/users/"+id+"/progress");
+      return ref.get().then(function(snap){
+        docRef=ref;
+        var remote=snap.exists ? snap.data() : null;
+        if(remote && remote.v===1 && (remote.updatedAt||0) > (st.updatedAt||0)){
+          st=Object.assign(st,JSON.parse(JSON.stringify(remote))); saveLocal(); render();
+        } else if(st.updatedAt && (!remote || st.updatedAt > (remote.updatedAt||0))){ push(); }
+        setSync(true);
+      });
+    });
+  }).catch(function(){ setSync(false); });
+}
+
+/* ---------- stats ---------- */
+function qStat(id){ return st.q[id] || null; }
+function domainStats(track){
+  var t=S.tracks[track];
+  return t.domains.map(function(d,i){
+    var qs=t.questions.filter(function(q){return q.d===i;}), right=0, wrong=0;
+    qs.forEach(function(q){ var r=st.q[q.id]; if(r){ if(r.last) right++; else wrong++; } });
+    return { total:qs.length, right:right, wrong:wrong, seen:right+wrong };
+  });
+}
+function missed(track){ return S.tracks[track].questions.filter(function(q){ var r=st.q[q.id]; return r && !r.last; }); }
+function record(q,ok){ var r=st.q[q.id]||{a:0,c:0,last:0}; r.a++; if(ok) r.c++; r.last=ok?1:0; st.q[q.id]=r; }
+
+/* ---------- question rendering (shared by practice and mock review) ---------- */
+function ticketHTML(q, picked, shown, extraHead, order){
+  var t=T(), need=q.multi||1; order=order||q.o.map(function(_,i){return i;});
+  var h='<article class="ticket"><header><span><strong>'+esc(q.id)+'</strong> · '+esc(t.domains[q.d].name)+'</span><span>'+(extraHead?esc(extraHead)+' · ':'')+(need>1?'Choose '+need:'Choose one')+'</span></header><div class="body">';
+  h+='<p class="scenario">'+esc(q.s)+'</p><p class="ask">'+esc(q.ask)+'</p><div class="opts">';
+  order.forEach(function(i,pos){
+    var o=q.o[i], sel=picked.indexOf(i)>-1, correct=q.a.indexOf(i)>-1, cls="opt", tag="";
+    if(shown){ if(correct){ cls+=" right"; tag=sel?"Correct, you chose this":"Correct answer"; } else if(sel){ cls+=" wrong"; tag="Your choice"; } }
+    h+='<button type="button" class="'+cls+'" data-opt="'+i+'" aria-pressed="'+(sel?"true":"false")+'"'+(shown?" disabled":"")+'><span class="k">'+LETTERS[pos]+'</span><span>'+esc(o[0])+(tag?'<span class="tag">'+tag+'</span>':'')+'</span>'+(shown?'<span class="why">'+esc(o[1])+'</span>':'')+'</button>';
+  });
+  h+='</div>';
+  if(shown){
+    var ok=same(picked,q.a);
+    h+='<div class="verdict '+(ok?"ok":"no")+'">'+(ok?"Correct.":(picked.length?"Not this time. Read why each option is right or wrong above.":"Not answered."))+'</div>';
+    h+='<div class="tip"><b>Takeaway</b>'+esc(q.tip)+'</div>';
+  }
+  return h+'</div></article>';
+}
+
+/* ---------- views ---------- */
+function vOverview(){
+  var t=T(), ds=domainStats(st.track), tot=t.questions.length, seen=0, right=0;
+  ds.forEach(function(d){ seen+=d.seen; right+=d.right; });
+  var rev=missed(st.track).length, lastMock=st.mocks.filter(function(m){return m.track===st.track;}).slice(-1)[0];
+  var labsDone=S.labs.filter(labDone).length;
+  var h='<div><p class="eyebrow">'+esc(t.code)+' · outline dated April 17, 2026</p><h1>'+esc(t.name)+'</h1></div>';
+  h+='<p class="lead">'+esc(t.blurb)+' Work scenario tickets, read why each option is right or wrong, and repeat the ones you miss until they stick.</p>';
+  h+='<div class="row"><a class="btn primary" href="#practice" style="text-decoration:none">'+(seen?"Continue practice":"Start practice")+'</a>'+(rev?'<button class="btn" type="button" data-act="review">Review '+rev+' missed</button>':'')+'</div>';
+  h+='<div class="stats"><div class="stat"><b>'+seen+'/'+tot+'</b><span>questions attempted</span></div><div class="stat"><b>'+(seen?Math.round(right/seen*100)+"%":"–")+'</b><span>currently answered right</span></div><div class="stat"><b>'+rev+'</b><span>in the review queue</span></div><div class="stat"><b>'+(lastMock?lastMock.pct+"%":"–")+'</b><span>last mock exam</span></div></div>';
+  h+='<section class="card"><div class="foot" style="margin-bottom:6px"><h2>Exam domains</h2><div class="legend"><span class="g">right</span><span class="r">missed</span><span>not attempted</span></div></div><div class="domains">';
+  t.domains.forEach(function(d,i){
+    var s=ds[i];
+    h+='<div class="dom"><button type="button" data-act="domain" data-d="'+i+'">'+esc(d.name)+'</button><span class="w">'+d.lo+'–'+d.hi+'%</span><div class="bar" role="img" aria-label="'+s.right+' right, '+s.wrong+' missed, of '+s.total+'"><b style="width:'+(s.right/s.total*100)+'%"></b><u style="width:'+(s.wrong/s.total*100)+'%"></u></div><span class="n">'+s.right+' of '+s.total+' right</span></div>';
+  });
+  h+='</div><p class="muted" style="font-size:.84rem;margin-top:10px">Percentages are each domain\'s share of the real exam. Select a domain to practice it.</p></section>';
+  h+='<section class="card" style="display:flex;flex-direction:column;gap:12px"><h2>Your path</h2><div class="path"><div class="step'+(st.track==="az104"?" on":"")+'"><p class="mono muted">STEP 1</p><h3>AZ-104 Azure Administrator</h3><p class="muted" style="font-size:.9rem">Earns Azure Administrator Associate, the prerequisite for the architect certification.</p></div><span class="arrow">→</span><div class="step'+(st.track==="az305"?" on":"")+'"><p class="mono muted">STEP 2</p><h3>AZ-305 Solutions Architect</h3><p class="muted" style="font-size:.9rem">Same services, new question: which design fits the requirements at the right cost.</p></div></div></section>';
+  h+='<section class="card" style="display:flex;flex-direction:column;gap:10px"><h2>How to use this for the real exam</h2><ul class="plain"><li>Passing score is 700 on a scale of 1 to 1,000. It is a scaled score, not 70 percent. Aim for 85 percent or better here.</li><li>These questions are original and written against the public skills outline. They teach the reasoning. They are not copies of exam questions.</li><li>Do the labs'+(st.track==="az104"?"":" from the AZ-104 track")+'. '+labsDone+' of '+S.labs.length+' finished so far.</li><li>Before you book, take Microsoft\'s free Practice Assessment on the <a href="'+esc(t.link)+'">official exam page</a> and check the <a href="'+esc(t.guide)+'">official study guide</a> for outline changes.</li></ul></section>';
+  return h;
+}
+
+function pool(){
+  var t=T();
+  return t.questions.filter(function(q){
+    if(ui.domain>-1 && q.d!==ui.domain) return false;
+    if(ui.missedOnly){ var r=st.q[q.id]; return r && !r.last; }
+    return true;
+  });
+}
+function nextQuestion(){
+  var p=pool(), curId=ui.cur&&ui.cur.id;
+  var unseen=p.filter(function(q){return !st.q[q.id];});
+  var wrong=p.filter(function(q){var r=st.q[q.id];return r&&!r.last&&q.id!==curId;});
+  var rest=p.filter(function(q){return q.id!==curId;});
+  var from=unseen.length?unseen:(wrong.length?wrong:(rest.length?rest:p));
+  ui.cur=from.length?from[Math.floor(Math.random()*from.length)]:null; ui.picked=[]; ui.shown=false; ui.order=ui.cur?shuffle(ui.cur.o.map(function(_,i){return i;})):null;
+}
+function vPractice(){
+  var t=T();
+  if(ui.cur && (!t.questions.some(function(q){return q===ui.cur;}) || (!ui.shown && pool().indexOf(ui.cur)<0))) ui.cur=null;
+  if(!ui.cur) nextQuestion();
+  var h='<div><p class="eyebrow">'+esc(t.code)+' · Practice</p><h1>Scenario tickets</h1></div><div class="chips" role="group" aria-label="Filter">';
+  h+='<button type="button" class="chip" data-act="filter" data-d="-1" aria-pressed="'+(ui.domain===-1)+'">All domains</button>';
+  t.domains.forEach(function(d,i){ h+='<button type="button" class="chip" data-act="filter" data-d="'+i+'" aria-pressed="'+(ui.domain===i)+'">'+esc(d.name)+'</button>'; });
+  h+='<button type="button" class="chip" data-act="missed" aria-pressed="'+ui.missedOnly+'">Missed only ('+missed(st.track).length+')</button></div>';
+  if(!ui.cur){ return h+'<div class="card"><p>'+(ui.missedOnly?"Nothing in the review queue for this filter. Questions you miss will appear here.":"No questions for this filter.")+'</p></div>'; }
+  var q=ui.cur, need=q.multi||1, r=qStat(q.id);
+  h+=ticketHTML(q,ui.picked,ui.shown, r?("attempt "+(r.a+(ui.shown?0:1))):"new", ui.order);
+  h+='<div class="foot"><span class="muted" style="font-size:.86rem">'+pool().length+' question'+(pool().length===1?"":"s")+' in this set</span>'+(ui.shown?'<button class="btn primary" type="button" data-act="next">Next ticket</button>':'<button class="btn primary" type="button" data-act="submit"'+(ui.picked.length===need?"":" disabled")+'>Check answer</button>')+'</div>';
+  return h;
+}
+
+function startMock(){
+  var t=T(), n=Math.min(t.mock.count,t.questions.length), picks=[];
+  var mids=t.domains.map(function(d){return (d.lo+d.hi)/2;}), sum=mids.reduce(function(a,b){return a+b;},0);
+  var alloc=mids.map(function(m){return Math.round(m/sum*n);});
+  t.domains.forEach(function(d,i){ picks=picks.concat(shuffle(t.questions.filter(function(q){return q.d===i;})).slice(0,alloc[i])); });
+  if(picks.length<n){ var left=shuffle(t.questions.filter(function(q){return picks.indexOf(q)<0;})); picks=picks.concat(left.slice(0,n-picks.length)); }
+  picks=shuffle(picks).slice(0,n);
+  ui.mock={ track:st.track, qs:picks, ans:picks.map(function(){return [];}), ord:picks.map(function(q){return shuffle(q.o.map(function(_,i){return i;}));}), i:0, end:Date.now()+t.mock.minutes*60000, done:false };
+  tick();
+}
+var timerId=null;
+function tick(){
+  clearInterval(timerId);
+  timerId=setInterval(function(){
+    if(!ui.mock||ui.mock.done){ clearInterval(timerId); return; }
+    var left=ui.mock.end-Date.now();
+    if(left<=0){ finishMock(); render(); return; }
+    var el=$("timer"); if(el) el.textContent=fmt(left);
+  },1000);
+}
+function fmt(ms){ var s=Math.max(0,Math.round(ms/1000)); return Math.floor(s/60)+":"+("0"+(s%60)).slice(-2); }
+function finishMock(){
+  var m=ui.mock, t=S.tracks[m.track], right=0, per=t.domains.map(function(){return [0,0];});
+  m.qs.forEach(function(q,i){ var ok=same(m.ans[i],q.a); if(ok) right++; per[q.d][1]++; if(ok) per[q.d][0]++; record(q,ok); });
+  m.done=true; m.right=right; m.per=per; m.pct=Math.round(right/m.qs.length*100);
+  st.mocks.push({ track:m.track, ts:Date.now(), pct:m.pct, n:m.qs.length }); if(st.mocks.length>30) st.mocks=st.mocks.slice(-30);
+  save(); clearInterval(timerId);
+}
+function vMock(){
+  var t=T(), m=ui.mock, h='<div><p class="eyebrow">'+esc(t.code)+' · Mock exam</p><h1>Timed run</h1></div>';
+  if(m && m.track!==st.track && m.done){ m=ui.mock=null; }
+  if(!m){
+    var past=st.mocks.filter(function(x){return x.track===st.track;});
+    h+='<div class="card" style="display:flex;flex-direction:column;gap:12px"><p class="lead">'+Math.min(t.mock.count,t.questions.length)+' questions in '+t.mock.minutes+' minutes, drawn across the domains in proportion to their exam weight. No feedback until the end, as on the real exam. This is a short run from the same question bank as Practice, so treat the score as a check on what you have studied here.</p><div><button class="btn primary" type="button" data-act="mock-start">Start mock exam</button></div></div>';
+    if(past.length){ h+='<div class="card"><h2 style="margin-bottom:8px">Past runs</h2><div class="tablewrap"><table><thead><tr><th>Date</th><th>Questions</th><th>Score</th></tr></thead><tbody>'+past.slice().reverse().map(function(x){return '<tr><td>'+new Date(x.ts).toLocaleDateString()+'</td><td class="num">'+x.n+'</td><td class="num">'+x.pct+'%</td></tr>';}).join("")+'</tbody></table></div></div>'; }
+    return h;
+  }
+  if(m.track!==st.track){ return h+'<div class="card"><p>A mock exam is in progress on the other track. Switch back to finish it.</p></div>'; }
+  if(!m.done){
+    var q=m.qs[m.i], need=q.multi||1;
+    h+='<div class="foot"><span class="mono">Question '+(m.i+1)+' of '+m.qs.length+'</span><span class="timer" id="timer" aria-label="Time left">'+fmt(m.end-Date.now())+'</span></div>';
+    h+=ticketHTML(q,m.ans[m.i],false,null,m.ord[m.i]);
+    h+='<div class="foot"><button class="btn" type="button" data-act="mock-prev"'+(m.i?"":" disabled")+'>Back</button><div class="row">'+(m.i<m.qs.length-1?'<button class="btn primary" type="button" data-act="mock-next">Next</button>':'')+'<button class="btn'+(m.i===m.qs.length-1?" primary":"")+'" type="button" data-act="mock-finish">Finish and score</button></div></div>';
+    var blank=m.ans.filter(function(a,i){return a.length!==(m.qs[i].multi||1);}).length;
+    h+='<p class="muted" style="font-size:.86rem">'+blank+' unanswered or incomplete.</p>';
+    return h;
+  }
+  h+='<div class="stats"><div class="stat"><b>'+m.pct+'%</b><span>'+m.right+' of '+m.qs.length+' correct</span></div><div class="stat"><b>'+(m.pct>=85?"On track":"Keep going")+'</b><span>target here is 85% or better</span></div></div>';
+  h+='<div class="card"><h2 style="margin-bottom:8px">By domain</h2><div class="tablewrap"><table><thead><tr><th>Domain</th><th>Correct</th></tr></thead><tbody>'+t.domains.map(function(d,i){return '<tr><td>'+esc(d.name)+'</td><td class="num">'+m.per[i][0]+' / '+m.per[i][1]+'</td></tr>';}).join("")+'</tbody></table></div></div>';
+  h+='<div class="row"><button class="btn primary" type="button" data-act="mock-start">New mock exam</button><button class="btn" type="button" data-act="mock-close">Close results</button></div><h2>Review</h2>';
+  m.qs.forEach(function(q,i){ h+=ticketHTML(q,m.ans[i],true,"Q"+(i+1),m.ord[i]); });
+  return h;
+}
+
+function labDone(lab){ var d=st.labs[lab.id]||{}; return lab.steps.every(function(_,i){return d[i];}); }
+function vLabs(){
+  var a=S.tracks.az104, h='<div><p class="eyebrow">Hands-on · Azure CLI</p><h1>Labs</h1></div><p class="lead">Run these in Azure Cloud Shell or a local Azure CLI, in a subscription you control such as a free account. Every lab ends with a cleanup command. Run it so nothing keeps billing.</p>';
+  if(st.track==="az305") h+='<p class="muted">These labs belong to the AZ-104 track. Architects are expected to have done this work, so they count for AZ-305 too.</p>';
+  S.labs.forEach(function(lab){
+    var d=st.labs[lab.id]||{}, n=lab.steps.filter(function(_,i){return d[i];}).length, open=ui.openLab===lab.id;
+    h+='<details class="lab" data-lab="'+lab.id+'"'+(open?" open":"")+'><summary><span><h3>'+esc(lab.title)+'</h3><span class="meta">'+esc(a.domains[lab.d].name)+' · '+esc(lab.time)+' · '+esc(lab.cost)+'</span></span><span class="done-pill'+(n===lab.steps.length?" full":"")+'">'+n+'/'+lab.steps.length+'</span></summary><div class="in"><p class="muted">'+esc(lab.why)+'</p>';
+    lab.steps.forEach(function(s,i){
+      var id=lab.id+"-s"+i;
+      h+='<div class="step-row"><input type="checkbox" id="'+id+'" data-lab="'+lab.id+'" data-step="'+i+'"'+(d[i]?" checked":"")+'><div><label for="'+id+'">'+esc(s[0])+'</label>'+(s[1]?codeHTML(s[1]):"")+'</div></div>';
+    });
+    h+='<div><p class="mono" style="color:var(--flag);text-transform:uppercase;letter-spacing:.08em">Cleanup</p>'+codeHTML(lab.cleanup)+'</div></div></details>';
+  });
+  return h;
+}
+function codeHTML(c){ return '<div class="code"><pre>'+esc(c)+'</pre><button type="button" data-act="copy">Copy</button></div>'; }
+
+function cardList(){ var c=T().cards.map(function(x,i){return {i:i,k:st.track+"-"+i,q:x[0],a:x[1]};}); return ui.cardFilter==="again"?c.filter(function(x){return st.cards[x.k]===0;}):c; }
+function vDrills(){
+  var t=T(), all=t.cards.length, known=0, again=0;
+  t.cards.forEach(function(_,i){ var v=st.cards[st.track+"-"+i]; if(v===1) known++; else if(v===0) again++; });
+  var list=cardList(); if(ui.card>=list.length) ui.card=0;
+  var h='<div><p class="eyebrow">'+esc(t.code)+' · Drills</p><h1>Which is which</h1></div><p class="lead">The pairs that get confused under time pressure. Say the difference out loud, then show the answer.</p>';
+  h+='<div class="chips"><button type="button" class="chip" data-act="cfilter" data-f="all" aria-pressed="'+(ui.cardFilter==="all")+'">All '+all+'</button><button type="button" class="chip" data-act="cfilter" data-f="again" aria-pressed="'+(ui.cardFilter==="again")+'">Marked again ('+again+')</button><span class="chip" style="border-style:dashed">'+known+' known</span></div>';
+  if(!list.length) return h+'<div class="card"><p>No cards marked for another look.</p></div>';
+  var c=list[ui.card];
+  h+='<div class="flash"><p class="mono muted">Card '+(ui.card+1)+' of '+list.length+'</p><p class="q">'+esc(c.q)+'</p>'+(ui.flipped?'<p class="a">'+esc(c.a)+'</p>':'')+'</div>';
+  h+='<div class="row">'+(ui.flipped?'<button class="btn" type="button" data-act="card-again">Show me again later</button><button class="btn primary" type="button" data-act="card-known">I knew it</button>':'<button class="btn primary" type="button" data-act="card-flip">Show answer</button><button class="btn" type="button" data-act="card-skip">Skip</button>')+'</div>';
+  return h;
+}
+
+/* ---------- render and events ---------- */
+function currentView(){ var h=(location.hash||"").slice(1); return VIEWS.indexOf(h)>-1?h:"overview"; }
+function render(){
+  var v=currentView();
+  document.querySelectorAll("nav a").forEach(function(a){ if(a.dataset.view===v) a.setAttribute("aria-current","page"); else a.removeAttribute("aria-current"); });
+  document.querySelectorAll(".seg button").forEach(function(b){ b.setAttribute("aria-pressed", b.dataset.track===st.track ? "true":"false"); });
+  var rev=missed(st.track).length; $("navReview").textContent=rev?rev+" to review":"";
+  $("navLabs").textContent=S.labs.filter(labDone).length+"/"+S.labs.length;
+  $("view").innerHTML = v==="practice"?vPractice(): v==="mock"?vMock(): v==="labs"?vLabs(): v==="drills"?vDrills(): vOverview();
+}
+function go(v){ if(currentView()===v) render(); else location.hash=v; }
+
+document.querySelector(".seg").addEventListener("click",function(e){
+  var b=e.target.closest("button"); if(!b) return;
+  st.track=b.dataset.track; ui.domain=-1; ui.missedOnly=false; ui.cur=null; ui.card=0; ui.flipped=false; ui.cardFilter="all"; save(); render();
+});
+$("view").addEventListener("click",function(e){
+  var o=e.target.closest("[data-opt]"), b=e.target.closest("[data-act]"), v=currentView();
+  if(o && !o.disabled){
+    var i=+o.dataset.opt, q, arr;
+    if(v==="mock" && ui.mock && !ui.mock.done){ q=ui.mock.qs[ui.mock.i]; arr=ui.mock.ans[ui.mock.i]; } else if(v==="practice" && ui.cur && !ui.shown){ q=ui.cur; arr=ui.picked; } else return;
+    var need=q.multi||1, at=arr.indexOf(i);
+    if(need===1){ arr.length=0; arr.push(i); } else if(at>-1){ arr.splice(at,1); } else if(arr.length<need){ arr.push(i); }
+    render(); var again=$("view").querySelector('[data-opt="'+i+'"]'); if(again) again.focus();
+    return;
+  }
+  if(!b) return;
+  var act=b.dataset.act;
+  if(act==="review"){ ui.missedOnly=true; ui.domain=-1; ui.cur=null; go("practice"); }
+  else if(act==="domain"){ ui.domain=+b.dataset.d; ui.missedOnly=false; ui.cur=null; go("practice"); }
+  else if(act==="filter"){ ui.domain=+b.dataset.d; ui.cur=null; render(); }
+  else if(act==="missed"){ ui.missedOnly=!ui.missedOnly; ui.cur=null; render(); }
+  else if(act==="submit"){ record(ui.cur,same(ui.picked,ui.cur.a)); ui.shown=true; save(); render(); }
+  else if(act==="next"){ nextQuestion(); render(); window.scrollTo(0,0); }
+  else if(act==="mock-start"){ startMock(); render(); window.scrollTo(0,0); }
+  else if(act==="mock-next"){ ui.mock.i++; render(); }
+  else if(act==="mock-prev"){ ui.mock.i--; render(); }
+  else if(act==="mock-finish"){ finishMock(); render(); window.scrollTo(0,0); }
+  else if(act==="mock-close"){ ui.mock=null; render(); }
+  else if(act==="copy"){
+    var txt=b.parentNode.querySelector("pre").textContent;
+    try{ navigator.clipboard.writeText(txt).then(function(){ b.textContent="Copied"; setTimeout(function(){b.textContent="Copy";},1500); },function(){ b.textContent="Select and copy"; }); }catch(err){ b.textContent="Select and copy"; }
+  }
+  else if(act==="cfilter"){ ui.cardFilter=b.dataset.f; ui.card=0; ui.flipped=false; render(); }
+  else if(act==="card-flip"){ ui.flipped=true; render(); }
+  else if(act==="card-skip"||act==="card-known"||act==="card-again"){
+    var list=cardList(), c=list[ui.card];
+    if(act!=="card-skip"){ st.cards[c.k]= act==="card-known"?1:0; save(); }
+    ui.flipped=false; var n=cardList().length; ui.card = n ? ((act==="card-known"&&ui.cardFilter==="again")?ui.card:ui.card+1)%n : 0; render();
+  }
+});
+$("view").addEventListener("change",function(e){
+  var c=e.target; if(!c.dataset || !c.dataset.lab || c.type!=="checkbox") return;
+  var d=st.labs[c.dataset.lab]||(st.labs[c.dataset.lab]={}); if(c.checked) d[c.dataset.step]=1; else delete d[c.dataset.step];
+  ui.openLab=c.dataset.lab; save(); render();
+  var again=$(c.id); if(again) again.focus();
+});
+$("view").addEventListener("toggle",function(e){ var d=e.target; if(d.matches && d.matches("details.lab")){ if(d.open) ui.openLab=d.dataset.lab; else if(ui.openLab===d.dataset.lab) ui.openLab=null; } },true);
+window.addEventListener("hashchange",function(){ render(); window.scrollTo(0,0); });
+
+loadLocal(); render(); initRemote();
+})();
+</script>
+</body>
+</html>
