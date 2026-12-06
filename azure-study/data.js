@@ -8,7 +8,7 @@ window.STUDY = {
       blurb: "You do the work: build it, secure it, fix it.",
       link: "https://learn.microsoft.com/en-us/credentials/certifications/azure-administrator/",
       guide: "https://learn.microsoft.com/en-us/credentials/certifications/resources/study-guides/az-104",
-      mock: { count: 20, minutes: 40 },
+      mock: { count: 40, minutes: 80 },
       domains: [
         { key: "IG", name: "Identities and governance", lo: 20, hi: 25 },
         { key: "ST", name: "Storage", lo: 15, hi: 20 },
