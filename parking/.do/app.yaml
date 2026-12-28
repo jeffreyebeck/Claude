@@ -1,0 +1,33 @@
+# doctl apps create --spec parking/.do/app.yaml
+name: parking
+region: nyc
+databases:
+  - name: db
+    engine: PG
+    production: false
+services:
+  - name: web
+    github:
+      repo: jeffreyebeck/claude
+      branch: main
+      deploy_on_push: true
+    source_dir: parking
+    dockerfile_path: parking/Dockerfile
+    http_port: 8080
+    instance_count: 1
+    instance_size_slug: apps-s-1vcpu-1gb
+    health_check:
+      http_path: /healthz
+      initial_delay_seconds: 20
+    envs:
+      - { key: DATABASE_URL, value: "${db.DATABASE_URL}" }
+      - { key: DATABASE_CA_CERT, value: "${db.CA_CERT}" }
+      - { key: SITE_URL, value: "${APP_URL}" }
+      - { key: CLIENT_IP_HEADER, value: do-connecting-ip }
+      - { key: SPACES_ENDPOINT, value: "https://nyc3.digitaloceanspaces.com" }
+      - { key: SPACES_REGION, value: nyc3 }
+      - { key: SPACES_BUCKET, value: CHANGE_ME }
+      - { key: SPACES_KEY, value: CHANGE_ME, type: SECRET }
+      - { key: SPACES_SECRET, value: CHANGE_ME, type: SECRET }
+      - { key: ADMIN_PASSWORD, value: CHANGE_ME, type: SECRET }
+      - { key: SESSION_SECRET, value: CHANGE_ME, type: SECRET }

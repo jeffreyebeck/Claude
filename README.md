@@ -1,5 +1,7 @@
 # DigitalOcean connector for Claude
 
+The [parking photo site](parking/README.md) in `parking/` is a separate project.
+
 A remote MCP server that lets Claude work with a DigitalOcean account. Add its URL in Claude as a
 custom connector and Claude gets tools to look up Droplets, DNS, databases, apps, billing and more,
 and optionally to make changes.

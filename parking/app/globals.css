@@ -1,0 +1,107 @@
+:root {
+  --asphalt: #33373b;
+  --asphalt-deep: #25282b;
+  --asphalt-light: #474c51;
+  --paint: #f7f8f8;
+  --dim: #c3c8cc;
+  --yellow: #ffc72c;
+  --red: #ff9a8f;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--asphalt);
+  color: var(--paint);
+  font: 400 1.0625rem/1.5 "Overpass Variable", system-ui, sans-serif;
+}
+a { color: inherit; text-underline-offset: .2em; }
+img { display: block; max-width: 100%; height: auto; }
+h1, h2 { line-height: 1.1; margin: 0; text-wrap: balance; }
+h1 { font-size: clamp(2rem, 6vw, 3.25rem); font-weight: 850; letter-spacing: -.02em; }
+h2 { font-size: 1.375rem; font-weight: 750; }
+p { margin: 0; overflow-wrap: anywhere; }
+:focus-visible { outline: 3px solid var(--yellow); outline-offset: 3px; }
+
+.top, main, footer { max-width: 76rem; margin: 0 auto; padding: 0 1.25rem; }
+.top { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding-block: 1.25rem; }
+.name { font-weight: 800; font-size: 1.125rem; text-decoration: none; line-height: 1.2; }
+footer { padding-block: 4rem 2rem; color: var(--dim); }
+
+.button, button {
+  display: inline-block; border: 0; border-radius: 6px; padding: .7em 1.1em .6em;
+  background: var(--yellow); color: #1d1f21; font: inherit; font-weight: 750; line-height: 1.2;
+  text-decoration: none; cursor: pointer; white-space: nowrap;
+}
+.button:hover, button:hover { background: #ffd660; }
+button:disabled { opacity: .6; cursor: wait; }
+button.quiet { background: var(--asphalt-light); color: var(--paint); }
+button.quiet:hover { background: #595f65; }
+
+.intro { padding: 2.5rem 0 2rem; display: grid; gap: .75rem; }
+.intro p { max-width: 36rem; color: var(--dim); }
+.filters { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem 1.25rem; padding-bottom: 2rem; }
+.filters label { display: flex; align-items: center; gap: .5rem; }
+.filters select { width: auto; }
+
+/* The feed is a parking lot: painted stalls, and photos that can't stay between the lines. */
+.lot { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr)); row-gap: 3.5rem; overflow: clip; padding: 1.25rem 5px 1.25rem 0; }
+.stall { padding: 0 1.75rem; border-left: 5px solid var(--paint); box-shadow: 5px 0 0 var(--paint); min-width: 0; }
+.stall a { text-decoration: none; display: grid; gap: 1.25rem; }
+.stall img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 4px; transform: translateX(var(--drift)) rotate(var(--tilt)); transition: transform .35s ease-out; }
+.stall a:hover img, .stall a:focus-visible img { transform: none; }
+.stall .caption { font-weight: 700; font-size: 1.1875rem; line-height: 1.25; }
+.stall a:hover .caption { text-decoration: underline; }
+.meta { color: var(--dim); font-size: .9375rem; }
+.verdict { color: var(--yellow); font-weight: 700; }
+@media (prefers-reduced-motion: reduce) { .stall img { transition: none; } }
+
+.pager { display: flex; justify-content: space-between; padding-top: 3rem; }
+.empty { border: 5px solid var(--paint); border-bottom: 0; padding: 4rem 1.5rem 5rem; display: grid; gap: 1rem; justify-items: center; text-align: center; }
+
+.post { display: grid; gap: 2.5rem; padding-top: 1.5rem; }
+.post > * { min-width: 0; }
+.post figure { margin: 0; }
+.post figure img { border-radius: 4px; max-height: 80vh; width: auto; margin: 0 auto; }
+.post .side { display: grid; gap: 2rem; align-content: start; }
+.post h1 { font-size: clamp(1.75rem, 4vw, 2.5rem); overflow-wrap: anywhere; }
+@media (min-width: 58rem) { .post { grid-template-columns: minmax(0, 1fr) 22rem; } }
+.stack { display: grid; align-content: start; gap: .75rem; justify-items: start; }
+.score { font-size: 1.5rem; font-weight: 800; color: var(--yellow); line-height: 1.2; }
+.scale { display: grid; gap: .375rem; width: 100%; }
+.scale button { text-align: left; background: var(--asphalt-light); color: var(--paint); }
+.scale button:hover { background: #595f65; }
+.scale button[aria-pressed="true"] { background: var(--yellow); color: #1d1f21; }
+summary { cursor: pointer; }
+details form { padding-top: 1rem; }
+
+form.fields { display: grid; gap: 1.5rem; max-width: 34rem; width: 100%; justify-items: start; }
+.field { display: grid; gap: .375rem; width: 100%; }
+.field > span:first-child { font-weight: 700; }
+.hint { color: var(--dim); font-size: .9375rem; }
+input:not([type=checkbox]), select, textarea {
+  width: 100%; font: inherit; color: var(--paint); background: var(--asphalt-deep);
+  border: 1px solid #858c93; border-radius: 6px; padding: .6em .75em .5em;
+}
+.check { display: grid; grid-template-columns: auto 1fr; gap: .625rem; align-items: start; }
+.check input { width: 1.2em; height: 1.2em; margin: .1em 0 0; accent-color: var(--yellow); }
+.preview { max-height: 22rem; border-radius: 4px; }
+.trap { position: absolute; left: -9999px; }
+.notice { background: var(--asphalt-deep); border-radius: 6px; padding: .875rem 1.125rem; margin-bottom: 1.5rem; }
+.error { color: var(--red); font-weight: 650; }
+
+.prose { max-width: 40rem; display: grid; gap: 1rem; padding-top: 2rem; }
+.prose h2 { margin-top: 1.25rem; }
+.prose ul { margin: 0; padding-left: 1.25rem; display: grid; gap: .5rem; }
+
+.admin { display: grid; gap: 3rem; padding-top: 1.5rem; }
+.admin > * { min-width: 0; }
+.bar { display: flex; flex-wrap: wrap; gap: .75rem; align-items: center; justify-content: space-between; }
+.review { display: grid; gap: 1.5rem; border-top: 5px solid var(--paint); padding-top: 1.5rem; margin-top: 1.5rem; }
+.review > * { min-width: 0; }
+@media (min-width: 58rem) { .review { grid-template-columns: minmax(0, 1fr) 22rem; } }
+.marker { position: relative; width: fit-content; max-width: 100%; cursor: crosshair; touch-action: none; user-select: none; }
+.marker img { max-height: 75vh; width: auto; pointer-events: none; }
+.marker span { position: absolute; background: #1d1f21; border: 2px solid var(--yellow); }
+.row { display: flex; flex-wrap: wrap; gap: .75rem; }
+.report { display: grid; gap: .5rem; border-top: 1px solid #858c93; padding: 1.25rem 0; }
